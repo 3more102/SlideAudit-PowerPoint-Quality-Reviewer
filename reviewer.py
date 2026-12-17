@@ -182,20 +182,21 @@ def _contains(outer: Any, inner: Any) -> bool:
             outer.top + outer.height >= inner.top + inner.height)
 
 
-def _behind_fill(slide: Any, shape: Any) -> tuple[int, int, int] | None:
-    current = _solid_fill(shape)
-    if current is not None:
-        return current
-    candidates = []
-    for other in slide.shapes:
-        if other is shape:
-            break  # PowerPoint stacking order: later objects appear on top
-        fill = _solid_fill(other)
-        if fill is not None and _contains(other, shape):
-            candidates.append((other.width * other.height, fill))
-    if candidates:
-        return min(candidates, key=lambda v: v[0])[1]
-    return _solid_fill(slide)
+def _behind_fill(shape: Any, layers: list[tuple[Any, tuple[int, int, int] | None]],
+                 slide_background: tuple[int, int, int] | None) -> tuple[int, int, int] | None:
+    # The public shape IDs survive separate python-pptx wrapper instances.
+    # Inspect foreground-to-background; the nearest covering layer wins.
+    behind_shape = False
+    for other, fill in reversed(layers):
+        if other.shape_id == shape.shape_id:
+            if fill is not None:
+                return fill
+            behind_shape = True
+        elif fill is not None and _contains(other, shape):
+            # A fully covering foreground fill cannot be this text's background.
+            # Leave contrast unassessed rather than scoring possibly hidden text.
+            return fill if behind_shape else None
+    return slide_background if behind_shape else None
 
 
 def _title_candidate(slide: Any, width: int, height: int) -> Any | None:
@@ -308,8 +309,11 @@ def _slide_metrics(slide: Any, width: int, height: int) -> tuple[dict[str, Any],
                "Use one heading family and one body family, except for meaningful code/math needs.")
     checked = 0
     min_ratio = 99.0
+    if texts:
+        layers = [(shape, _solid_fill(shape)) for shape in shapes]
+        slide_background = _solid_fill(slide)
     for shape, text in texts:
-        background = _behind_fill(slide, shape)
+        background = _behind_fill(shape, layers, slide_background)
         if background is None:
             continue
         for p in _paragraphs(shape):
@@ -386,7 +390,7 @@ def review_pptx(data: bytes, filename: str = "presentation.pptx") -> DeckReport:
     limits = [
         "The score is a transparent rule-based heuristic, NOT a validated objective quality or academic grade.",
         "Effective theme-inherited fonts/colors and complex gradients/images are not reliably assessed; unknown values are not guessed.",
-        "Contrast is tested only when both text and background have explicit RGB solid colors; visual verification is still required.",
+        "Contrast is tested only for explicit RGB text and solid backgrounds. Fully covering foreground fills are skipped; partial overlaps and complex layering still need visual verification.",
         "Language clarity, factual accuracy, storytelling, semantic quality, animation, speaker delivery, charts and visual aesthetics need human review.",
         "Overlapping text and word-count warnings can be legitimate for intentionally designed slides; inspect the actual rendered slide.",
         "This tool reads slides locally/in the deployment process; do not upload confidential decks to third-party hosting without approval.",
