@@ -1,6 +1,7 @@
 from io import BytesIO
 from pptx import Presentation
 from pptx.dml.color import RGBColor
+from pptx.enum.shapes import MSO_SHAPE
 from pptx.util import Inches, Pt
 import pytest
 
@@ -90,3 +91,48 @@ def test_notes_export_retains_original_and_adds_edit_feedback():
     assert "[SlideAudit]" in notes
     assert "Suggested edit:" in notes
     assert after.slides[0].shapes[0].text == before.slides[0].shapes[0].text
+
+
+def test_contrast_uses_actual_layer_order():
+    """Save and reopen real slides, not mocked pptx shapes."""
+    prs = Presentation()
+    black, white = RGBColor(0, 0, 0), RGBColor(255, 255, 255)
+
+    def fill(shape, color):
+        shape.fill.solid()
+        shape.fill.fore_color.rgb = color
+
+    def panel(slide, color, size):
+        shape = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, Inches(0), Inches(0),
+                                       Inches(size), Inches(size))
+        fill(shape, color)
+
+    # A smaller, older rectangle must not outrank
+    # the topmost background; a foreground rectangle isn't a backdrop.
+    for mode in ("near_white", "near_black", "covered", "own_fill", "slide_bg"):
+        slide = prs.slides.add_slide(prs.slide_layouts[6])
+        slide.background.fill.solid()
+        slide.background.fill.fore_color.rgb = white
+        if mode == "near_white":
+            panel(slide, black, 3)
+            panel(slide, white, 4)
+        elif mode == "near_black":
+            panel(slide, white, 3)
+            panel(slide, black, 4)
+        elif mode == "own_fill":
+            panel(slide, black, 3)
+        text = slide.shapes.add_textbox(Inches(1), Inches(1), Inches(1), Inches(1))
+        run = text.text_frame.paragraphs[0].add_run()
+        run.text, run.font.size, run.font.color.rgb = "Contrast", Pt(20), black
+        if mode == "covered":
+            panel(slide, black, 3)
+        elif mode == "own_fill":
+            fill(text, white)
+
+    pptx = BytesIO()
+    prs.save(pptx)
+    results = review_pptx(pptx.getvalue()).slides
+    observed = [(result.metrics["contrast_runs_checked"],
+                 any(f.category == "Contrast" for f in result.findings))
+                for result in results]
+    assert observed == [(1, False), (1, True), (0, False), (1, False), (1, False)], observed
