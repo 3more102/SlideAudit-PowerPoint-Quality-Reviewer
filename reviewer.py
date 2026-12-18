@@ -5,7 +5,8 @@ color; we deliberately leave such properties unassessed rather than guess.
 """
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
+from hashlib import sha256
 from io import BytesIO
 from statistics import median
 from typing import Any
@@ -60,9 +61,12 @@ class DeckReport:
     executive_notes: list[str]
     limitations: list[str]
     rubric: dict[str, int]
+    _source_sha256: str = field(default="", repr=False, compare=False)
 
     def to_dict(self) -> dict[str, Any]:
-        return asdict(self)
+        result = asdict(self)
+        del result["_source_sha256"]
+        return result
 
     def to_json(self) -> str:
         return json.dumps(self.to_dict(), indent=2, ensure_ascii=False)
@@ -391,7 +395,8 @@ def review_pptx(data: bytes, filename: str = "presentation.pptx") -> DeckReport:
         "Overlapping text and word-count warnings can be legitimate for intentionally designed slides; inspect the actual rendered slide.",
         "This tool reads slides locally/in the deployment process; do not upload confidential decks to third-party hosting without approval.",
     ]
-    return DeckReport(filename, score, len(reports), reports, overall, notes, limits, WEIGHTS.copy())
+    return DeckReport(filename, score, len(reports), reports, overall, notes, limits, WEIGHTS.copy(),
+                      _source_sha256=sha256(data).hexdigest())
 
 
 def add_review_notes(data: bytes, report: DeckReport) -> bytes:
@@ -401,6 +406,8 @@ def add_review_notes(data: bytes, report: DeckReport) -> bytes:
     losslessly through python-pptx, so retain the untouched original file.
     """
     _validate_pptx(data)
+    if report._source_sha256 != sha256(data).hexdigest():
+        raise ValueError("This review belongs to a different PowerPoint file.")
     prs = Presentation(BytesIO(data))
     if len(prs.slides) != len(report.slides):
         raise ValueError("Review and slide deck must have the same number of slides.")
