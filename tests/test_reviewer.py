@@ -90,3 +90,18 @@ def test_notes_export_retains_original_and_adds_edit_feedback():
     assert "[SlideAudit]" in notes
     assert "Suggested edit:" in notes
     assert after.slides[0].shapes[0].text == before.slides[0].shapes[0].text
+
+
+def test_deck_title_consistency_compares_same_layout_only():
+    prs = Presentation()
+    for layout, size in [(5, 32)] * 3 + [(5, 52)] + [(2, 60)] * 3:
+        slide = prs.slides.add_slide(prs.slide_layouts[layout])
+        title = slide.shapes.title
+        title.text = "Explicit title"
+        title.text_frame.paragraphs[0].runs[0].font.size = Pt(size)
+    data = BytesIO()
+    prs.save(data)
+    report = review_pptx(data.getvalue())
+    flagged = [s.number for s in report.slides
+               if any(f.headline == "Title size varies across deck" for f in s.findings)]
+    assert flagged == [4]

@@ -359,19 +359,23 @@ def review_pptx(data: bytes, filename: str = "presentation.pptx") -> DeckReport:
         metrics, title, findings = _slide_metrics(slide, width, height)
         data_by_slide.append((metrics, title, findings, slide))
     # Deck-relative consistency: only inspect explicit font sizes, never infer master defaults.
-    title_size_values = []
-    for metrics, title, _, _ in data_by_slide:
+    title_sizes_by_layout: dict[str, list[float]] = {}
+    for _, title, _, slide in data_by_slide:
         vals = _explicit_fonts(title) if title is not None else []
         if vals:
-            title_size_values.append(max(vals))
-    normal_title = median(title_size_values) if len(title_size_values) >= 3 else None
+            layout = str(slide.slide_layout.part.partname)
+            title_sizes_by_layout.setdefault(layout, []).append(max(vals))
+    layout_medians = {layout: median(sizes) for layout, sizes in title_sizes_by_layout.items()
+                      if len(sizes) >= 3}
+
     reports = []
     for i, (metrics, title, findings, slide) in enumerate(data_by_slide, 1):
+        normal_title = layout_medians.get(str(slide.slide_layout.part.partname))
         if normal_title is not None and title is not None:
             sizes = _explicit_fonts(title)
             if sizes and abs(max(sizes) - normal_title) >= max(8, normal_title * 0.30):
                 _issue(findings, "Consistency", "Medium", 6, "Title size varies across deck",
-                       f"This slide {max(sizes):g} pt; deck median {normal_title:g} pt.",
+                       f"This slide {max(sizes):g} pt; median for this slide layout {normal_title:g} pt.",
                        "Apply one consistent title style across similar slide types.", _shape_name(title))
         score, per_category = _score(findings)
         reports.append(SlideReport(i, (_shape_text(title).splitlines()[0][:100] if title is not None else f"Slide {i}"),
