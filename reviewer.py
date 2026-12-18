@@ -273,7 +273,9 @@ def _slide_metrics(slide: Any, width: int, height: int) -> tuple[dict[str, Any],
                "Increase body text and reduce text volume; treat dense data tables separately.")
     if title is not None:
         title_fonts = _explicit_fonts(title)
-        body_fonts = [v for s, _ in texts if s is not title for v in _explicit_fonts(s)]
+        # python-pptx can return different wrappers for the same slide shape.
+        body_fonts = [v for s, _ in texts if s.shape_id != title.shape_id
+                      for v in _explicit_fonts(s)]
         if title_fonts and body_fonts and max(title_fonts) <= median(body_fonts):
             _issue(findings, "Visual hierarchy", "Medium", 6, "Title does not stand out",
                    f"Title {max(title_fonts):g} pt; median body {median(body_fonts):g} pt.",
