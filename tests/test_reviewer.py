@@ -90,3 +90,25 @@ def test_notes_export_retains_original_and_adds_edit_feedback():
     assert "[SlideAudit]" in notes
     assert "Suggested edit:" in notes
     assert after.slides[0].shapes[0].text == before.slides[0].shapes[0].text
+
+
+@pytest.mark.parametrize(("paragraph_pt", "run_pt", "expect_low"), [
+    (26, None, False),
+    (26, 16, True),
+    (16, None, True),
+    (None, None, True),
+])
+def test_contrast_uses_explicit_paragraph_size_when_run_has_no_size(
+    paragraph_pt, run_pt, expect_low,
+):
+    prs = Presentation(BytesIO(make_deck(low_contrast=True)))
+    paragraph = prs.slides[0].shapes[1].text_frame.paragraphs[0]
+    paragraph.font.size = None if paragraph_pt is None else Pt(paragraph_pt)
+    run = paragraph.runs[0]
+    run.font.size = None if run_pt is None else Pt(run_pt)
+    run.font.color.rgb = RGBColor(140, 140, 140)
+    data = BytesIO()
+    prs.save(data)
+    result = review_pptx(data.getvalue())
+    assert result.slides[0].metrics["contrast_runs_checked"] == 1
+    assert any(f.category == "Contrast" for f in result.slides[0].findings) is expect_low

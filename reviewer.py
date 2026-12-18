@@ -324,7 +324,10 @@ def _slide_metrics(slide: Any, width: int, height: int) -> tuple[dict[str, Any],
                     continue
                 checked += 1
                 ratio = contrast_ratio(foreground, background)
-                size = run.font.size.pt if run.font.size is not None else None
+                explicit_size = run.font.size
+                if explicit_size is None:
+                    explicit_size = p.font.size
+                size = explicit_size.pt if explicit_size is not None else None
                 threshold = 3.0 if size is not None and size >= 24 else 4.5
                 if ratio < threshold:
                     min_ratio = min(min_ratio, ratio)
