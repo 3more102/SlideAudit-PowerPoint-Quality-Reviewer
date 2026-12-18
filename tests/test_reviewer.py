@@ -90,3 +90,36 @@ def test_notes_export_retains_original_and_adds_edit_feedback():
     assert "[SlideAudit]" in notes
     assert "Suggested edit:" in notes
     assert after.slides[0].shapes[0].text == before.slides[0].shapes[0].text
+
+
+def test_run_font_size_falls_back_to_explicit_paragraph_size():
+    prs = Presentation(BytesIO(make_deck()))
+    content = prs.slides[0].shapes[1]
+    paragraph = content.text_frame.paragraphs[0]
+    paragraph.font.size = Pt(12)
+    paragraph.runs[0].font.size = None
+    large_run = paragraph.add_run()
+    large_run.text = "Large override"
+    large_run.font.size = Pt(22)
+    stream = BytesIO()
+    prs.save(stream)
+
+    result = review_pptx(stream.getvalue()).slides[0]
+    assert result.metrics["min_explicit_font_pt"] == 12
+    finding, = [f for f in result.findings if f.headline == "Text under 14 pt"]
+    assert "1 explicitly sized run(s)" in finding.evidence
+
+
+def test_run_font_family_falls_back_without_overriding_local_style():
+    prs = Presentation(BytesIO(make_deck()))
+    content = prs.slides[0].shapes[1]
+    paragraph = content.text_frame.paragraphs[0]
+    paragraph.font.name = "Aptos"
+    override = paragraph.add_run()
+    override.text = "Named override"
+    override.font.name = "Consolas"
+    stream = BytesIO()
+    prs.save(stream)
+
+    result = review_pptx(stream.getvalue()).slides[0]
+    assert result.metrics["font_families"] == ["Aptos", "Consolas"]

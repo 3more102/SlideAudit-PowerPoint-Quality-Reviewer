@@ -125,8 +125,14 @@ def _explicit_fonts(shape: Any) -> list[float]:
     fonts = []
     for p in _paragraphs(shape):
         for run in p.runs:
-            if run.text.strip() and run.font.size is not None:
-                fonts.append(round(run.font.size.pt, 1))
+            if not run.text.strip():
+                continue
+            # An explicit paragraph default applies unless this run overrides it.
+            size = run.font.size
+            if size is None:
+                size = p.font.size
+            if size is not None:
+                fonts.append(round(size.pt, 1))
         if p.text.strip() and not p.runs and p.font.size is not None:
             fonts.append(round(p.font.size.pt, 1))
     return fonts
@@ -136,8 +142,11 @@ def _font_families(shape: Any) -> list[str]:
     names = []
     for p in _paragraphs(shape):
         for run in p.runs:
-            if run.text.strip() and run.font.name:
-                names.append(run.font.name.strip())
+            if not run.text.strip():
+                continue
+            name = run.font.name or p.font.name
+            if name and name.strip():
+                names.append(name.strip())
         if p.text.strip() and not p.runs and p.font.name:
             names.append(p.font.name.strip())
     return names
