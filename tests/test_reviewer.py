@@ -90,3 +90,16 @@ def test_notes_export_retains_original_and_adds_edit_feedback():
     assert "[SlideAudit]" in notes
     assert "Suggested edit:" in notes
     assert after.slides[0].shapes[0].text == before.slides[0].shapes[0].text
+
+
+def test_notes_export_refuses_different_pptx_with_same_slide_count():
+    original = make_deck(bad=True)
+    other = make_deck(low_contrast=True)
+    report = review_pptx(original, "same-name.pptx")
+    assert review_pptx(other, "same-name.pptx").slide_count == report.slide_count
+    with pytest.raises(ValueError, match="different PowerPoint"):
+        add_review_notes(other, report)
+    annotated = add_review_notes(original, report)
+    assert "[SlideAudit]" in Presentation(BytesIO(annotated)).slides[0].notes_slide.notes_text_frame.text
+    assert "_source_sha256" not in report.to_dict()
+    assert "_source_sha256" not in report.to_json()
