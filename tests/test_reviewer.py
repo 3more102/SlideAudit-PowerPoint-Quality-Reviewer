@@ -90,3 +90,38 @@ def test_notes_export_retains_original_and_adds_edit_feedback():
     assert "[SlideAudit]" in notes
     assert "Suggested edit:" in notes
     assert after.slides[0].shapes[0].text == before.slides[0].shapes[0].text
+
+
+@pytest.mark.parametrize("layout_kind", ["placeholder", "freeform"])
+def test_title_is_not_counted_as_its_own_body_text(layout_kind):
+    prs = Presentation()
+    slide = prs.slides.add_slide(prs.slide_layouts[1 if layout_kind == "placeholder" else 6])
+    title = (slide.shapes.title if layout_kind == "placeholder" else
+             slide.shapes.add_textbox(Inches(.5), Inches(.5), Inches(5), Inches(.5)))
+    title.text = "An explicitly formatted title"
+    title.text_frame.paragraphs[0].runs[0].font.size = Pt(30)
+    body = slide.shapes.add_textbox(Inches(.5), Inches(2), Inches(5), Inches(1))
+    body.text = "Body font size is not explicit."
+    stream = BytesIO()
+    prs.save(stream)
+
+    result = review_pptx(stream.getvalue()).slides[0]
+    assert result.title == title.text
+    assert not any(f.headline == "Title does not stand out" for f in result.findings)
+
+
+def test_title_compares_against_only_explicit_body_runs():
+    prs = Presentation()
+    slide = prs.slides.add_slide(prs.slide_layouts[1])
+    title = slide.shapes.title
+    title.text = "An explicitly formatted title"
+    title.text_frame.paragraphs[0].runs[0].font.size = Pt(20)
+    body = slide.shapes.add_textbox(Inches(.5), Inches(2), Inches(5), Inches(1))
+    body.text = "Explicitly formatted body"
+    body.text_frame.paragraphs[0].runs[0].font.size = Pt(24)
+    stream = BytesIO()
+    prs.save(stream)
+
+    result = review_pptx(stream.getvalue()).slides[0]
+    finding, = [f for f in result.findings if f.headline == "Title does not stand out"]
+    assert finding.evidence == "Title 20 pt; median body 24 pt."
