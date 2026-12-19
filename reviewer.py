@@ -11,6 +11,7 @@ from statistics import median
 from typing import Any
 from zipfile import BadZipFile, ZipFile
 import json
+from math import cos, radians, sin
 
 from pptx import Presentation
 from pptx.enum.dml import MSO_COLOR_TYPE, MSO_FILL_TYPE
@@ -214,6 +215,24 @@ def _title_candidate(slide: Any, width: int, height: int) -> Any | None:
     return max(choices, key=lambda x: (x[0], x[1]))[2] if choices else None
 
 
+def _crosses_slide_boundary(shape: Any, width: int, height: int) -> bool:
+    left, top = shape.left, shape.top
+    w, h = shape.width, shape.height
+    rotation = shape.rotation or 0
+    if not rotation:
+        return left < 0 or top < 0 or left + w > width or top + h > height
+
+    # PowerPoint rotates top-level geometry around the shape center.
+    angle = radians(rotation)
+    c, s = abs(cos(angle)), abs(sin(angle))
+    cx, cy = left + w / 2, top + h / 2
+    rx, ry = (w * c + h * s) / 2, (w * s + h * c) / 2
+    # Ignore numerical noise below one millionth of an EMU at the edge.
+    epsilon = 1e-6
+    return (cx - rx < -epsilon or cy - ry < -epsilon
+            or cx + rx > width + epsilon or cy + ry > height + epsilon)
+
+
 def _intersection_fraction(a: Any, b: Any) -> float:
     x = max(0, min(a.left + a.width, b.left + b.width) - max(a.left, b.left))
     y = max(0, min(a.top + a.height, b.top + b.height) - max(a.top, b.top))
@@ -279,7 +298,7 @@ def _slide_metrics(slide: Any, width: int, height: int) -> tuple[dict[str, Any],
                    f"Title {max(title_fonts):g} pt; median body {median(body_fonts):g} pt.",
                    "Increase title size/weight or reduce body text size to establish clear hierarchy.", _shape_name(title))
     for shape in shapes:
-        if shape.left < 0 or shape.top < 0 or shape.left + shape.width > width or shape.top + shape.height > height:
+        if _crosses_slide_boundary(shape, width, height):
             if _shape_text(shape) or shape.shape_type == MSO_SHAPE_TYPE.PICTURE:
                 _issue(findings, "Layout", "High", 12, "Content extends outside slide",
                        f"Object '{_shape_name(shape)}' crosses a slide boundary.",
