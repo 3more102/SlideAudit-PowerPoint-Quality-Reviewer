@@ -172,8 +172,9 @@ def _luminance(rgb: tuple[int, int, int]) -> float:
 
 
 def contrast_ratio(a: tuple[int, int, int], b: tuple[int, int, int]) -> float:
+    """Return the unrounded WCAG luminance ratio for threshold comparisons."""
     bright, dark = sorted((_luminance(a), _luminance(b)), reverse=True)
-    return round((bright + 0.05) / (dark + 0.05), 2)
+    return (bright + 0.05) / (dark + 0.05)
 
 
 def _contains(outer: Any, inner: Any) -> bool:
@@ -329,8 +330,12 @@ def _slide_metrics(slide: Any, width: int, height: int) -> tuple[dict[str, Any],
                 if ratio < threshold:
                     min_ratio = min(min_ratio, ratio)
     if min_ratio < 99:
+        displayed = f"{min_ratio:.2f}"
+        # Do not show a failing ratio as equal to a passing cutoff.
+        if float(displayed) in (3.0, 4.5) and min_ratio < float(displayed):
+            displayed = str(min_ratio)
         _issue(findings, "Contrast", "High", 9, "Low contrast (explicit colors)",
-               f"At least one evaluated text run had contrast {min_ratio:.2f}:1; normal text target ≥4.5:1, large text ≥3:1.",
+               f"At least one evaluated text run had contrast {displayed}:1; normal text target ≥4.5:1, large text ≥3:1.",
                "Change text or solid background color to meet contrast targets; verify against actual slide visuals.")
     metrics = {"word_count": words, "line_count": lines, "visual_objects": visuals,
                "explicit_font_runs": len(explicit_sizes), "min_explicit_font_pt": min(explicit_sizes) if explicit_sizes else None,
