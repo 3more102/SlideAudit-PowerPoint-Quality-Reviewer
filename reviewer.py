@@ -105,11 +105,16 @@ def _shape_name(shape: Any) -> str:
     return getattr(shape, "name", "Unnamed object")
 
 
+def _visible_table_cells(shape: Any):
+    """Yield rendered cells, including each merged region's origin once."""
+    return (cell for cell in shape.table.iter_cells() if not cell.is_spanned)
+
+
 def _shape_text(shape: Any) -> str:
     if getattr(shape, "has_text_frame", False):
         return (shape.text or "").strip()
     if getattr(shape, "has_table", False):
-        return "\n".join(cell.text for row in shape.table.rows for cell in row.cells).strip()
+        return "\n".join(cell.text for cell in _visible_table_cells(shape)).strip()
     return ""
 
 
@@ -117,7 +122,7 @@ def _paragraphs(shape: Any) -> list[Any]:
     if getattr(shape, "has_text_frame", False):
         return list(shape.text_frame.paragraphs)
     if getattr(shape, "has_table", False):
-        return [p for row in shape.table.rows for cell in row.cells for p in cell.text_frame.paragraphs]
+        return [p for cell in _visible_table_cells(shape) for p in cell.text_frame.paragraphs]
     return []
 
 
